@@ -32,7 +32,7 @@ class Mark {
  }
 }
 static class AudioTags {
- static readonly string probe=Environment.GetEnvironmentVariable("AUDIOMARKS_FFPROBE")??"";
+ static readonly string probe=Environment.GetEnvironmentVariable("AUDIOMARKS_FFPROBE")??System.Configuration.ConfigurationManager.AppSettings["ffprobe"]??"";
  public static string Value(string json,string key){
   // WAV can have a legacy RIFF INFO entry and a Unicode ID3 entry with the same key.
   string value="";
@@ -225,7 +225,20 @@ class MainUI:UI {
  string pending="",action="",lastMessage="";long sent;bool linkedHot=false;int drop=-1;Point start;int drag=-1;
  protected override void OnFormClosing(FormClosingEventArgs e){if(pending!="")Safe(Finish);base.OnFormClosing(e);}
  static long Now(){return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();}
- public MainUI(){
+ readonly Process player;
+ [DllImport("user32.dll")]static extern IntPtr GetLastActivePopup(IntPtr owner);
+ [DllImport("user32.dll")]static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr w,IntPtr l);
+ [DllImport("user32.dll")]static extern bool IsWindowEnabled(IntPtr hwnd);
+ // Unwind modal dialogs before closing the owner. Never commit unfinished edits.
+ void CloseWithPlayer(){
+  if(IsWindowEnabled(Handle)){Close();return;}
+  IntPtr popup=GetLastActivePopup(Handle);
+  int pid;
+  if(popup!=Handle && popup!=IntPtr.Zero && GetWindowThreadProcessId(popup,out pid)!=0 && pid==myPid)
+   PostMessage(popup,0x0010,IntPtr.Zero,IntPtr.Zero);
+ }
+ public MainUI(Process owner=null){
+ player=owner;
  Text="音频书签";StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(830,446);MinimumSize=new Size(520,280);KeyPreview=true;
  Directory.CreateDirectory(Data.ipc);Data.MigrateLegacy();
  if(File.Exists(Data.db))book=Book.Read(File.ReadAllText(Data.db));
@@ -436,9 +449,16 @@ class MainUI:UI {
  string text=id+"\n"+t+"\n"+(cmd=="edit"?"capture":cmd)+(b==null?"":"\n"+b.path+"\n"+b.sub+"\n"+b.ms)+"\nEND";
  Data.Save(Data.ipc+"request.txt",text);pending=id;sent=t;action=cmd;Note(cmd=="play"?"正在定位  "+b.name+"   "+b.Stamp:"正在连接 Foobox7…");
  }
- void Finish(){pending="";if(File.Exists(Data.ipc+"request.txt"))File.Delete(Data.ipc+"request.txt");}
+ void Finish(){string requestId=pending;pending="";if(File.Exists(Data.ipc+"request.txt") && File.ReadLines(Data.ipc+"request.txt").FirstOrDefault()==requestId)File.Delete(Data.ipc+"request.txt");}
  void Tick(){
- Hot();if(pending=="")return;
+ if(player!=null && player.HasExited){
+  if(action=="capture" && pending!="")ReadReply();
+  CloseWithPlayer();return;
+ }
+ Hot();ReadReply();
+ }
+ void ReadReply(){
+ if(pending=="")return;
  if(Now()-sent>(action=="play"?10000:2500)){Finish();Note("未收到回应。请确认 Foobox7 正在运行，首次使用请点「连接」。");return;}
  string r=Data.ipc+"reply.txt";if(!File.Exists(r))return;string[] a;
  try{a=File.ReadAllText(r).TrimStart('\uFEFF').Split('\n');}catch(IOException){return;}
@@ -505,9 +525,34 @@ class MainUI:UI {
  [STAThread]static void Main(string[] args){
  Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
 
- bool first;using(var guard=new Mutex(true,@"Local\FooboxAudioMarks1",out first)){
- if(!first){foreach(var p in Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName)){if(p.Id!=Process.GetCurrentProcess().Id&&p.MainWindowHandle!=IntPtr.Zero){ShowWindow(p.MainWindowHandle,9);SetForegroundWindow(p.MainWindowHandle);break;}}return;}
- Safe(()=>Application.Run(new MainUI()));
- }}
-
+ Process player=null;
+ try{
+  if(args.Length!=0){
+   int pid;
+   if(args.Length!=2 || args[0]!="--host-pid" || !int.TryParse(args[1],out pid) || pid<=0)return;
+   try{
+    player=Process.GetProcessById(pid);
+    // Keep the original process handle even if Windows later reuses its PID.
+    if(player.Handle==IntPtr.Zero || player.HasExited)return;
+   }catch(ArgumentException){return;}catch(InvalidOperationException){return;}
+   catch(System.ComponentModel.Win32Exception){return;}
+  }
+  string suffix=player==null?"":"-"+player.Id;
+  bool first;
+  using(var guard=new Mutex(true,@"Local\FooboxAudioMarks1"+suffix,out first)){
+   if(!first){
+    using(var self=Process.GetCurrentProcess())
+     foreach(var p in Process.GetProcessesByName(self.ProcessName))using(p){
+      try{
+       if(p.Id==self.Id || p.MainWindowHandle==IntPtr.Zero ||
+          !String.Equals(p.MainModule.FileName,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase))continue;
+       ShowWindow(p.MainWindowHandle,9);SetForegroundWindow(p.MainWindowHandle);break;
+      }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+     }
+    return;
+   }
+   Safe(()=>Application.Run(new MainUI(player)));
+  }
+ }finally{if(player!=null)player.Dispose();}
+ }
 }

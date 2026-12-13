@@ -1,9 +1,9 @@
-name: Publish 0.2.1
+name: Publish 0.2.2
 on:
   push:
     branches: [main]
     paths:
-      - 'dist/foo_audio_bookmarks-0.2.1.fb2k-component'
+      - 'dist/foo_audio_bookmarks-0.2.2.fb2k-component'
       - '.github/workflows/release.yml'
   workflow_dispatch:
 permissions:
@@ -23,5 +23,5 @@ jobs:
           set -eu
           cd dist
           sha256sum --check SHA256SUMS
-          gh release create v0.2.1 foo_audio_bookmarks-0.2.1.fb2k-component SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title '音频书签 v0.2.1 · Windows x86' --notes-file ../RELEASE.md
+          gh release create v0.2.2 foo_audio_bookmarks-0.2.2.fb2k-component SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title '音频书签 v0.2.2 · Windows x86' --notes-file ../RELEASE.md
 

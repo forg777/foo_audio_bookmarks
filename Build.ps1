@@ -6,7 +6,7 @@ $cc="$env:windir\Microsoft.NET\Framework\v4.0.30319\csc.exe"
 $stage=Join-Path $env:TEMP ('fb2k-audiomarks-'+[guid]::NewGuid())
 New-Item -ItemType Directory -Path $stage | Out-Null
 $manager=if($SDK){Join-Path $stage 'AudioMarks.exe'}else{Join-Path $base '音频书签.exe'}
-& $cc /nologo /optimize+ /target:winexe "/win32manifest:$PSScriptRoot\AudioMarks.manifest" /platform:x86 /codepage:65001 /r:System.Web.Extensions.dll "/out:$manager" "$PSScriptRoot\AudioMarks.cs"
+& $cc /nologo /optimize+ /target:winexe "/win32manifest:$PSScriptRoot\AudioMarks.manifest" /platform:x86 /codepage:65001 /r:System.Web.Extensions.dll /r:System.Configuration.dll "/out:$manager" "$PSScriptRoot\AudioMarks.cs"
 if($LASTEXITCODE -ne 0){throw 'Manager build failed'}
 if(!$SDK){return}
 if(!$PrepareOnly -and !$MSBuild){
@@ -63,7 +63,7 @@ $pkg=Join-Path $stage 'package'
 New-Item -ItemType Directory -Path $pkg|Out-Null
 Copy-Item $binary.FullName "$pkg\foo_audio_bookmarks.dll"
 Copy-Item $manager "$pkg\AudioMarks.exe"
-$out=Join-Path (Join-Path $base "dist") 'foo_audio_bookmarks-0.2.1.fb2k-component'
+$out=Join-Path (Join-Path $base "dist") 'foo_audio_bookmarks-0.2.2.fb2k-component'
 New-Item -ItemType Directory -Force -Path (Split-Path $out -Parent) | Out-Null
 [IO.Compression.ZipFile]::CreateFromDirectory($pkg,$out)
 Write-Output $out

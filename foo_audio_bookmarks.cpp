@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <regex>
-DECLARE_COMPONENT_VERSION("音频书签", "0.2.1", "按文件路径收藏、整理和试听音频片段。")
+DECLARE_COMPONENT_VERSION("音频书签", "0.2.2", "按文件路径收藏、整理和试听音频片段。")
 VALIDATE_COMPONENT_FILENAME("foo_audio_bookmarks.dll")
 namespace {
 namespace fs = std::filesystem;
@@ -108,7 +108,8 @@ class Commands:public mainmenu_commands {
  GUID get_parent()override{return mainmenu_groups::view;}
  void execute(t_uint32,mainmenu_commands::ctx_t)override{
   auto exe=folder()/L"AudioMarks.exe";
-  if((INT_PTR)ShellExecuteW(nullptr,L"open",exe.c_str(),nullptr,folder().c_str(),SW_SHOWNORMAL)<=32)
+  const auto args = L"--host-pid " + std::to_wstring(GetCurrentProcessId());
+  if((INT_PTR)ShellExecuteW(nullptr,L"open",exe.c_str(),args.c_str(),folder().c_str(),SW_SHOWNORMAL)<=32)
    popup_message::g_show("未能启动管理器","音频书签");
  }
 };
